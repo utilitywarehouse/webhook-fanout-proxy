@@ -1,5 +1,5 @@
 # Build the manager binary
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27-alpine AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
@@ -23,12 +23,12 @@ COPY . .
 RUN go test -v -cover ./... && \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -a -o webhook-fanout-proxy
 
-FROM alpine:3.21
+FROM alpine:3.24
 
 ENV USER_ID=65532
 
 RUN adduser -S -H -u $USER_ID app-user \
-      && apk --no-cache add ca-certificates
+    && apk --no-cache add ca-certificates
 
 WORKDIR /
 

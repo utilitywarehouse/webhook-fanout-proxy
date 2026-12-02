@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,6 +16,9 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 )
+
+// maxBodyBytes matches GitHub's own webhook payload limit.
+const maxBodyBytes = 25 << 20
 
 var (
 	pcRequestRecv = prometheus.NewCounterVec(
@@ -105,8 +109,16 @@ func (wh *WebHookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	header := maps.Clone(r.Header)
 	clientIP, _, _ := net.SplitHostPort(r.RemoteAddr)
 
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			wh.log.Error("request body too large", "limit", maxBodyBytes)
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			pcRequestRecv.WithLabelValues(wh.Path, "413").Inc()
+			return
+		}
+
 		wh.log.Error("unable to process event", "err", err)
 		w.WriteHeader(http.StatusBadRequest)
 		pcRequestRecv.WithLabelValues(wh.Path, "400").Inc()
@@ -161,6 +173,9 @@ func (wh *WebHookHandler) proxy(target string, header http.Header, clientIP stri
 		wh.log.Error("unable to send new http req", "target", target, "err", err)
 		return false
 	}
+	defer resp.Body.Close()
+	// drain so the connection can be reused by the next delivery
+	_, _ = io.Copy(io.Discard, resp.Body)
 
 	pcRequestForwarded.WithLabelValues(wh.Path, target, strconv.Itoa(resp.StatusCode)).Inc()
 
