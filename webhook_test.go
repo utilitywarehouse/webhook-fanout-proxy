@@ -202,3 +202,21 @@ func TestWebHookHandler_ServeHTTP_proxy(t *testing.T) {
 		}
 	})
 }
+
+func TestWebHookHandler_ServeHTTP_bodyTooLarge(t *testing.T) {
+	wg := sync.WaitGroup{}
+
+	webhooks, err := webhookHandlers(t.Context(), "test_config.yaml", &wg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/webhook/test1", strings.NewReader(strings.Repeat("a", maxBodyBytes+1)))
+	rr := httptest.NewRecorder()
+
+	webhooks[0].ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("ServeHTTP() handler returned wrong status code: got %v want %v", rr.Code, http.StatusRequestEntityTooLarge)
+	}
+}
