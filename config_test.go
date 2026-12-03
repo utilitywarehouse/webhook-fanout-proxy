@@ -34,6 +34,20 @@ func Test_validateConfig(t *testing.T) {
 			false,
 		},
 		{
+			"target_without_url",
+			args{Config{WebHooks: []*WebHook{
+				{Path: "/wh", Targets: []Target{{}}},
+			}}},
+			true,
+		},
+		{
+			"target_with_empty_url",
+			args{Config{WebHooks: []*WebHook{
+				{Path: "/wh", Targets: []Target{{URLs: []string{""}}}},
+			}}},
+			true,
+		},
+		{
 			"duplicate_paths",
 			args{Config{WebHooks: []*WebHook{
 				{Path: "/wh"},

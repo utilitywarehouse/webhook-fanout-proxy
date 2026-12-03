@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash"
 	"os"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -26,7 +27,23 @@ type WebHook struct {
 		Body    string   `yaml:"body"`
 		Code    int      `yaml:"code"`
 	} `yaml:"response"`
-	Targets []string `yaml:"targets"`
+	Targets []Target `yaml:"targets"`
+}
+
+// Target is a group of destinations that share one event filter. Events
+// narrows the forwarding to the listed event types; an empty list means every
+// event.
+type Target struct {
+	URLs   []string `yaml:"urls"`
+	Events []string `yaml:"events"`
+}
+
+// matches reports whether the target accepts the event.
+func (t Target) matches(event string) bool {
+	if len(t.Events) == 0 {
+		return true
+	}
+	return slices.Contains(t.Events, event)
 }
 
 type Header struct {
@@ -117,6 +134,17 @@ func validateConfig(config Config) error {
 			if os.Getenv(wh.Signature.SecretFromEnv) == "" {
 				return fmt.Errorf("signature: secret env is not env:%s", wh.Signature.SecretFromEnv)
 
+			}
+		}
+
+		for _, target := range wh.Targets {
+			if len(target.URLs) == 0 {
+				return fmt.Errorf("target urls are required webhook:%s", wh.Path)
+			}
+			for _, url := range target.URLs {
+				if url == "" {
+					return fmt.Errorf("target url cannot be empty webhook:%s", wh.Path)
+				}
 			}
 		}
 

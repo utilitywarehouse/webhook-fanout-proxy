@@ -59,7 +59,7 @@ func main() {
 	slogLevel.UnmarshalText([]byte(*flagLogLevel))
 
 	reg := prometheus.NewRegistry()
-	reg.MustRegister(pcRequestRecv, pcRequestForwarded)
+	reg.MustRegister(pcRequestRecv, pcRequestForwarded, pcRequestSkipped)
 
 	mux := http.NewServeMux()
 	server := &http.Server{
