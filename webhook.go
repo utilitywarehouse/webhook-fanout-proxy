@@ -42,6 +42,13 @@ var (
 		},
 		[]string{"webhook", "target", "success"},
 	)
+	pcRequestSkipped = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "webhook_requests_skipped_total",
+			Help: "The total number of requests not forwarded because the target does not accept the event",
+		},
+		[]string{"webhook", "target", "event"},
+	)
 )
 
 type WebHookHandler struct {
@@ -138,13 +145,22 @@ func (wh *WebHookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// If handler takes longer to respond, then Sender might terminates
 	// the connection and consider the delivery a failure.
+	event := r.Header.Get("X-GitHub-Event")
 	for _, t := range wh.Targets {
-		wh.wg.Add(1)
-		go func() {
-			defer wh.wg.Done()
-			ok := wh.proxy(t, header, clientIP, bytes.NewReader(body))
-			pcRequestProcessed.WithLabelValues(wh.Path, t, strconv.FormatBool(ok)).Inc()
-		}()
+		for _, target := range t.URLs {
+			if !t.matches(event) {
+				wh.log.Debug("skipping event for target", "event", event, "target", target)
+				pcRequestSkipped.WithLabelValues(wh.Path, target, event).Inc()
+				continue
+			}
+
+			wh.wg.Add(1)
+			go func() {
+				defer wh.wg.Done()
+				ok := wh.proxy(target, event, header, clientIP, bytes.NewReader(body))
+				pcRequestProcessed.WithLabelValues(wh.Path, target, strconv.FormatBool(ok)).Inc()
+			}()
+		}
 	}
 
 	for _, h := range wh.Response.Headers {
@@ -155,10 +171,10 @@ func (wh *WebHookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pcRequestRecv.WithLabelValues(wh.Path, strconv.Itoa(wh.Response.Code)).Inc()
 }
 
-func (wh *WebHookHandler) proxy(target string, header http.Header, clientIP string, body io.Reader) bool {
+func (wh *WebHookHandler) proxy(target, event string, header http.Header, clientIP string, body io.Reader) bool {
 	req, err := http.NewRequest(wh.Method, target, body)
 	if err != nil {
-		wh.log.Error("unable to create new http req", "target", target, "err", err)
+		wh.log.Error("unable to create new http req", "target", target, "event", event, "err", err)
 		return false
 	}
 
@@ -170,7 +186,7 @@ func (wh *WebHookHandler) proxy(target string, header http.Header, clientIP stri
 
 	resp, err := wh.http.Do(req)
 	if err != nil {
-		wh.log.Error("unable to send new http req", "target", target, "err", err)
+		wh.log.Error("unable to send new http req", "target", target, "event", event, "err", err)
 		return false
 	}
 	defer resp.Body.Close()
@@ -180,7 +196,7 @@ func (wh *WebHookHandler) proxy(target string, header http.Header, clientIP stri
 	pcRequestForwarded.WithLabelValues(wh.Path, target, strconv.Itoa(resp.StatusCode)).Inc()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		wh.log.Error("unexpected status received from target", "target", target, "code", resp.StatusCode)
+		wh.log.Error("unexpected status received from target", "target", target, "event", event, "code", resp.StatusCode)
 		return false
 	}
 

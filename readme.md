@@ -30,19 +30,25 @@ webhooks:
         - name: Access-Control-Allow-Origin
           value: "*"
       message: "ok"
-    # list of targets where received payload will be sent
+    # list of target groups where received payload will be sent. A target is a
+    # group of URLs that share one event filter; without events it receives
+    # every event. GitHub sends the event type in X-GitHub-Event.
     targets:
-      - http://127.0.0.1:8080/webhook
+      - events: [push, ping]
+        urls:
+          - http://127.0.0.1:8080/webhook
+          - http://argocd-server.argocd.svc.cluster.local/api/webhook
 
   - path: /github
     method: POST
     response:
       code: 204
     targets:
-      - http://prometheus-shared-0.prometheus-git-mirror:9001/github-webhook
-      - http://prometheus-shared-1.prometheus-git-mirror:9001/github-webhook
-      - http://thanos-shared-0.thanos-git-mirror:9001/github-webhook
-      - http://thanos-shared-1.thanos-git-mirror:9001/github-webhook
+      - urls:
+          - http://prometheus-0.prometheus-git-mirror:9001/github-webhook
+          - http://prometheus-1.prometheus-git-mirror:9001/github-webhook
+          - http://thanos-0.thanos-git-mirror:9001/github-webhook
+          - http://thanos-1.thanos-git-mirror:9001/github-webhook
 ```
 
 Note:

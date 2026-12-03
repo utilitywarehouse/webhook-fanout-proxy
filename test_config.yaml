@@ -8,7 +8,8 @@ webhooks:
           value: "*"
       body: "ok"
     targets:
-      - http://127.0.0.1:8080/test1
+      - urls:
+          - http://127.0.0.1:8080/test1
 
   - path: /test2
     method: POST
@@ -20,4 +21,5 @@ webhooks:
     response:
       code: 204
     targets:
-      - http://127.0.0.1:8080/test2
+      - urls:
+          - http://127.0.0.1:8080/test2
